@@ -1298,7 +1298,7 @@ import {
   getAuth, signInWithEmailAndPassword, signInWithRedirect, onAuthStateChanged, signOut,
   GoogleAuthProvider, linkWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, query, where, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, query, where, limit, orderBy, startAfter, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyByXsPal78Fx7568VOlbGE3Q9SriQi1Utw",
@@ -2322,11 +2322,7 @@ function renderEmployeeProduction(rows,meta){
   warning.textContent=employeeProductionText("部分集合读取失败，以上为不完整数据：","Một số nhóm dữ liệu không đọc được, kết quả trên chưa đầy đủ: ")+meta.failed.join("、");
   warning.style.color="#b45309";root.append(warning);
  }
- if(meta.capped.length){
-  const warning=document.createElement("p");warning.className="small";
-  warning.textContent=employeeProductionText("以下集合达到每组 1000 条读取上限，结果可能不完整：","Các nhóm sau đạt giới hạn 1000 phiếu, kết quả có thể chưa đầy đủ: ")+meta.capped.join("、");
-  warning.style.color="#b45309";root.append(warning);
- }
+
 }
 async function loadEmployeeProductionSummary(){
  if(currentRole!=="admin"||!auth.currentUser)return;
@@ -2347,13 +2343,20 @@ async function loadEmployeeProductionSummary(){
   {key:"weave",label:employeeProductionText("修织","Sửa dệt"),collection:"weaveWorkOrders"}
  ];
  try{
-  const settled=await Promise.allSettled(sources.map(source=>{
-   const base=collection(db,source.collection);
-   return getDocs(query(base,where("workDate",">=",range.start),where("workDate","<=",range.end),limit(1000)));
+  const settled=await Promise.allSettled(sources.map(async source=>{
+   const base=collection(db,source.collection),docs=[];
+   let pageQuery=query(base,where("workDate",">=",range.start),where("workDate","<=",range.end),orderBy("workDate"),limit(500));
+   while(true){
+    const page=await getDocs(pageQuery);
+    docs.push(...page.docs);
+    if(page.size<500)break;
+    pageQuery=query(base,where("workDate",">=",range.start),where("workDate","<=",range.end),orderBy("workDate"),startAfter(page.docs[page.docs.length-1]),limit(500));
+   }
+   return docs;
   }));
   const employeeMap=new Map(employeeCache.map(employee=>[employee.id,{name:employee.name||employee.email||employee.id}]));
   const aggregates=new Map();
-  const failed=[],capped=[];
+  const failed=[];
   let loaded=0;
   settled.forEach((result,index)=>{
    const source=sources[index];
@@ -2361,8 +2364,7 @@ async function loadEmployeeProductionSummary(){
     failed.push(source.label+" ("+(result.reason?.code||"read-error")+")");return;
    }
    loaded++;
-   if(result.value.size===1000)capped.push(source.label);
-   result.value.docs.forEach(docSnap=>{
+   result.value.forEach(docSnap=>{
     const item=docSnap.data(),uid=item.employeeUid||"unknown";
     if(!aggregates.has(uid)){
      aggregates.set(uid,{uid,name:employeeMap.get(uid)?.name||uid,repair:0,spray:0,hand:0,clean:0,weave:0,daysSet:new Set(),total:0});
@@ -2379,7 +2381,7 @@ async function loadEmployeeProductionSummary(){
    });
   });
   const rows=[...aggregates.values()].map(row=>({...row,days:row.daysSet.size})).filter(row=>row.total>0);
-  renderEmployeeProduction(rows,{loaded,failed,capped});
+  renderEmployeeProduction(rows,{loaded,failed});
   message.textContent=employeeProductionText("统计范围："+range.start+" 至 "+range.end+"。仅统计员工提交的工单，不代表验收合格数量或应付工资。","Thời gian: "+range.start+" đến "+range.end+". Chỉ thống kê phiếu nhân viên đã gửi, không phải số lượng nghiệm thu hoặc tiền lương phải trả.");
  }catch(error){
   console.error("Employee production summary error:",error);
