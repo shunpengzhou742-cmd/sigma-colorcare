@@ -2406,6 +2406,7 @@ async function loadAttendanceMonthlySummary(){
    if(page.size<500)break;
    pageQuery=query(base,where("workDate",">=",start),where("workDate","<=",end),orderBy("workDate"),startAfter(page.docs[page.docs.length-1]),limit(500));
   }
+  const employeeNames=new Map(employeeCache.map(employee=>[employee.uid||employee.id,employee.name||employee.email||employee.uid||employee.id]));
   const totals=new Map();
   for(const employee of employeeCache.filter(item=>item.status==="active")){
    const uid=employee.uid||employee.id;
@@ -2413,7 +2414,7 @@ async function loadAttendanceMonthlySummary(){
   }
   records.forEach(item=>{
    const record=item.data();
-   const row=totals.get(record.employeeUid)||{uid:record.employeeUid,name:record.employeeUid,departmentId:record.departmentId,present:0,leave:0,absent:0,holiday:0,recorded:0};
+   const row=totals.get(record.employeeUid)||{uid:record.employeeUid,name:employeeNames.get(record.employeeUid)||record.employeeUid,departmentId:record.departmentId,present:0,leave:0,absent:0,holiday:0,recorded:0};
    if(Object.prototype.hasOwnProperty.call(row,record.status)){row[record.status]++;row.recorded++;}
    totals.set(record.employeeUid,row);
   });
@@ -2467,6 +2468,7 @@ async function loadEmployeeAttendanceComparison(){
    }
    return docs;
   }));
+  const employeeNames=new Map(employeeCache.map(employee=>[employee.uid||employee.id,employee.name||employee.email||employee.uid||employee.id]));
   const aggregates=new Map();
   employeeCache.filter(item=>item.status==="active").forEach(employee=>{
    const uid=employee.uid||employee.id;
@@ -2479,7 +2481,7 @@ async function loadEmployeeAttendanceComparison(){
    result.value.forEach(docSnap=>{
     const item=docSnap.data(),uid=item.employeeUid||"";
     if(!uid)return;
-    const row=aggregates.get(uid)||{uid,name:uid,repair:0,spray:0,hand:0,clean:0,weave:0,workDays:new Set(),present:0,leave:0,absent:0,holiday:0,attendanceDays:0};
+    const row=aggregates.get(uid)||{uid,name:employeeNames.get(uid)||uid,repair:0,spray:0,hand:0,clean:0,weave:0,workDays:new Set(),present:0,leave:0,absent:0,holiday:0,attendanceDays:0};
     if(source.key==="attendance"){
      if(["present","leave","absent","holiday"].includes(item.status)){row[item.status]++;row.attendanceDays++;}
     }else{
