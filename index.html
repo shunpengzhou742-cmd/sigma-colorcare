@@ -2383,7 +2383,7 @@ async function loadAttendanceMonthlySummary(){
  try{
   const start=month+"-01";
   const [year,monthNumber]=month.split("-").map(Number);
-  const end=new Date(year,monthNumber,0).toISOString().slice(0,10);
+  const lastDay=new Date(year,monthNumber,0).getDate();\n  const end=year+"-"+String(monthNumber).padStart(2,"0")+"-"+String(lastDay).padStart(2,"0");
   const snap=await getDocs(query(collection(db,"attendanceRecords"),where("workDate",">=",start),where("workDate","<=",end)));
   const totals=new Map();
   for(const employee of employeeCache.filter(item=>item.status==="active")){
