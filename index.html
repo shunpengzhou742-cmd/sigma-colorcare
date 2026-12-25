@@ -1122,6 +1122,19 @@ body.theme-dark:not(.festival-theme) .status{background:rgba(8,24,48,.48)!import
       </form>
       <div id="wageRateHistory" class="work-panel"><p class="small" data-i18n="wageHistoryLoading">正在读取日薪历史……</p></div>
 
+      <div class="dashboard-section-title"><h3>每日考勤登记 / Chấm công hằng ngày</h3><span>仅记录状态，不自动计算工资</span></div>
+      <div class="work-panel" id="attendancePanel">
+        <label for="attendanceDate">考勤日期 / Ngày chấm công</label>
+        <input id="attendanceDate" type="date" required>
+        <p class="small">选择员工当天状态：出勤、请假、缺勤或休息日。加班与工资规则暂不在此计算。</p>
+        <div id="attendanceList" aria-live="polite"></div>
+        <div class="form-grid">
+          <button id="loadAttendanceBtn" class="dark" type="button">读取当天记录 / Tải dữ liệu</button>
+          <button id="saveAttendanceBtn" class="primary" type="button">保存考勤 / Lưu chấm công</button>
+        </div>
+        <p id="attendanceMessage" class="small" role="status" aria-live="polite"></p>
+      </div>
+
       <div class="dashboard-section-title"><h3 data-i18n="expenseTitle">其他经营费用登记</h3><span data-i18n="expenseAdminOnly">仅负责人录入</span></div>
       <form id="expenseForm" class="work-panel">
         <label data-i18n="expenseMode">登记方式</label>
@@ -2260,6 +2273,95 @@ async function loadWageRates(){
   target.textContent=tr("wageHistoryError")+(error.code||error.message||"unknown");
  }
 }
+
+const attendanceDepartments=[{id:1,zh:"修色组",vi:"Sửa màu"},{id:2,zh:"清洗组",vi:"Giặt"},{id:3,zh:"修织组",vi:"Sửa dệt"}];
+const attendanceStatuses=[
+ {value:"present",zh:"出勤",vi:"Có mặt"},
+ {value:"leave",zh:"请假",vi:"Nghỉ phép"},
+ {value:"absent",zh:"缺勤",vi:"Vắng mặt"},
+ {value:"holiday",zh:"休息日",vi:"Ngày nghỉ"}
+];
+function attendanceLabel(item){return lang==="vi"?item.vi:item.zh;}
+function attendanceMessage(text,isError=false){
+ const el=document.getElementById("attendanceMessage");
+ el.textContent=text;el.style.color=isError?"#b91c1c":"";
+}
+function renderAttendanceRows(records=[]){
+ const root=document.getElementById("attendanceList");root.replaceChildren();
+ const existing=new Map(records.map(record=>[record.employeeUid,record]));
+ const employees=employeeCache.filter(employee=>employee.status==="active");
+ if(!employees.length){root.textContent="请先刷新员工名单。 / Vui lòng tải danh sách nhân viên.";return;}
+ employees.forEach(employee=>{
+  const row=document.createElement("div");row.className="work-panel";
+  row.style.margin="10px 0";row.style.padding="12px";
+  const heading=document.createElement("strong");
+  heading.textContent=employee.name||employee.email||employee.uid;
+  const meta=document.createElement("div");meta.className="small";meta.textContent=employee.email||employee.uid;
+  const controls=document.createElement("div");controls.className="form-grid";
+  const dept=document.createElement("select");dept.setAttribute("aria-label","员工小组");
+  const allowed=(Array.isArray(employee.departmentIds)?employee.departmentIds:[]).filter(id=>[1,2,3].includes(id));
+  allowed.forEach(id=>{const option=document.createElement("option");option.value=String(id);option.textContent=attendanceLabel(attendanceDepartments.find(x=>x.id===id));dept.append(option);});
+  if(!allowed.length){const option=document.createElement("option");option.value="";option.textContent="未分配小组";dept.append(option);dept.disabled=true;}
+  const status=document.createElement("select");status.setAttribute("aria-label","考勤状态");
+  attendanceStatuses.forEach(item=>{const option=document.createElement("option");option.value=item.value;option.textContent=attendanceLabel(item);status.append(option);});
+  const old=existing.get(employee.uid||employee.id);
+  if(old){if(allowed.includes(Number(old.departmentId)))dept.value=String(old.departmentId);status.value=old.status;}
+  else status.value="present";
+  const note=document.createElement("input");note.type="text";note.maxLength=300;note.placeholder=lang==="vi"?"Ghi chú (không bắt buộc)":"备注（选填）";note.value=old?.note||"";
+  note.className="attendance-note";
+  controls.append(dept,status,note);row.append(heading,meta,controls);
+  row.dataset.employeeUid=employee.uid||employee.id;
+  row.dataset.employeeName=employee.name||employee.email||employee.uid||employee.id;
+  root.append(row);
+ });
+}
+async function loadAttendanceForDate(){
+ if(currentRole!=="admin")return;
+ const date=document.getElementById("attendanceDate").value;
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ const button=document.getElementById("loadAttendanceBtn");button.disabled=true;
+ attendanceMessage("正在读取当天考勤…… / Đang tải dữ liệu...");
+ try{
+  const snap=await getDocs(query(collection(db,"attendanceRecords"),where("workDate","==",date)));
+  renderAttendanceRows(snap.docs.map(item=>item.data()));
+  attendanceMessage("已读取 "+snap.size+" 条记录。 / Đã tải "+snap.size+" bản ghi.");
+ }catch(error){
+  console.error("Attendance load error",error);
+  attendanceMessage("读取失败 / Lỗi tải: "+(error.code||error.message||"unknown"),true);
+ }finally{button.disabled=false;}
+}
+async function saveAttendanceForDate(){
+ if(currentRole!=="admin"||!auth.currentUser)return;
+ const date=document.getElementById("attendanceDate").value;
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ const rows=[...document.querySelectorAll("#attendanceList [data-employee-uid]")];
+ if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
+ const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
+ attendanceMessage("正在保存考勤…… / Đang lưu...");
+ try{
+  for(const row of rows){
+   const employeeUid=row.dataset.employeeUid;
+   const departmentId=Number(row.querySelector("select[aria-label='员工小组']").value);
+   const status=row.querySelector("select[aria-label='考勤状态']").value;
+   const note=row.querySelector(".attendance-note").value.trim();
+   if(![1,2,3].includes(departmentId)||!attendanceStatuses.some(item=>item.value===status))continue;
+   const ref=doc(db,"attendanceRecords",date+"_"+employeeUid);
+   const old=await getDoc(ref);
+   const payload={employeeUid,departmentId,workDate:date,status,note,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()};
+   if(old.exists())await updateDoc(ref,payload);
+   else await setDoc(ref,{...payload,createdBy:auth.currentUser.uid,createdAt:serverTimestamp()});
+  }
+  attendanceMessage("考勤已保存。 / Đã lưu chấm công.");
+  await loadAttendanceForDate();
+ }catch(error){
+  console.error("Attendance save error",error);
+  attendanceMessage("保存失败 / Lỗi lưu: "+(error.code||error.message||"unknown"),true);
+ }finally{button.disabled=false;}
+}
+document.getElementById("attendanceDate").value=localWorkDate();
+document.getElementById("loadAttendanceBtn").addEventListener("click",loadAttendanceForDate);
+document.getElementById("saveAttendanceBtn").addEventListener("click",saveAttendanceForDate);
+
 function applyEffectiveWage(){
  const date=document.getElementById("accountingDate")?.value;
  const departmentId=Number(document.getElementById("accountingDepartment")?.value);
