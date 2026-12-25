@@ -2318,7 +2318,7 @@ function renderAttendanceRows(records=[]){
 async function loadAttendanceForDate(){
  if(currentRole!=="admin")return;
  const date=document.getElementById("attendanceDate").value;
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const button=document.getElementById("loadAttendanceBtn");button.disabled=true;
  attendanceMessage("正在读取当天考勤…… / Đang tải dữ liệu...");
  try{
@@ -2333,7 +2333,7 @@ async function loadAttendanceForDate(){
 async function saveAttendanceForDate(){
  if(currentRole!=="admin"||!auth.currentUser)return;
  const date=document.getElementById("attendanceDate").value;
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const rows=[...document.querySelectorAll("#attendanceList [data-employee-uid]")];
  if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
