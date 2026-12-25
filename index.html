@@ -2468,7 +2468,29 @@ document.getElementById("financePeriodType").addEventListener("change",event=>se
 document.getElementById("financeStartDate").addEventListener("change",()=>{document.getElementById("financePeriodType").value="custom";renderFinanceOverview();});
 document.getElementById("financeEndDate").addEventListener("change",()=>{document.getElementById("financePeriodType").value="custom";renderFinanceOverview();});
 setFinanceDates("month");
-async function loadFinanceOverview(){const root=document.getElementById("financeDepartmentSummary");root.textContent=tr("financeLoading");try{const [a,b]=await Promise.all([getDocs(collection(db,"dailyRecords")),getDocs(collection(db,"operatingExpenses"))]);financeRecordsCache=a.docs.map(x=>x.data());financeExpensesCache=b.docs.map(x=>x.data());renderFinanceOverview();}catch(e){console.error("Finance overview",e);root.textContent=tr("financeDataError")+(e.code||e.message||"unknown");}}
+async function loadFinanceOverview(){
+ const root=document.getElementById("financeDepartmentSummary");root.textContent=tr("financeLoading");
+ const results=await Promise.allSettled([
+  getDocs(collection(db,"dailyRecords")),
+  getDocs(collection(db,"operatingExpenses"))
+ ]);
+ const names=["dailyRecords（每日核算）","operatingExpenses（经营费用）"];
+ const failures=[];
+ results.forEach((result,index)=>{
+  if(result.status==="fulfilled")return;
+  failures.push(names[index]+"："+(result.reason?.code||result.reason?.message||"unknown"));
+  console.error("[SIGMA admin read diagnostic] "+names[index]+" read failed",result.reason);
+ });
+ financeRecordsCache=results[0].status==="fulfilled"?results[0].value.docs.map(x=>x.data()):[];
+ financeExpensesCache=results[1].status==="fulfilled"?results[1].value.docs.map(x=>x.data()):[];
+ renderFinanceOverview();
+ if(failures.length){
+  const warning=document.createElement("p");warning.className="small";warning.style.color="#b91c1c";
+  warning.textContent="财务数据不完整，以下数据读取失败："+failures.join("；")+"。请检查管理员权限和 Firestore 规则。";
+  root.append(warning);
+  ["financeRevenue","financeCost","financeProfit"].forEach(id=>document.getElementById(id).textContent="—");
+ }
+}
 let dashboardCleanRowsCache=[];
 let dashboardWeaveRowsCache=[];
 let dashboardCalendarMonth=new Date(localWorkDate()+"T12:00:00");
@@ -2532,16 +2554,33 @@ async function loadDashboard(){
  try{
   const start=dashboardDateKey(new Date(dashboardCalendarMonth.getFullYear(),dashboardCalendarMonth.getMonth(),1));
   const end=dashboardDateKey(new Date(dashboardCalendarMonth.getFullYear(),dashboardCalendarMonth.getMonth()+1,0));
-  const [repair,clean,weave]=await Promise.all([
+  const results=await Promise.allSettled([
    getDocs(query(collection(db,"repairWorkOrders"),where("workDate",">=",start),where("workDate","<=",end))),
    getDocs(query(collection(db,"cleanWorkOrders"),where("workDate",">=",start),where("workDate","<=",end))),
    getDocs(query(collection(db,"weaveWorkOrders"),where("workDate",">=",start),where("workDate","<=",end)))
   ]);
   if(requestId!==dashboardLoadSequence)return;
-  dashboardRowsCache=repair.docs.map(x=>x.data());dashboardCleanRowsCache=clean.docs.map(x=>x.data());dashboardWeaveRowsCache=weave.docs.map(x=>x.data());
+  const names=["repairWorkOrders（修色）","cleanWorkOrders（清洗）","weaveWorkOrders（修织）"];
+  const failures=[];
+  results.forEach((result,index)=>{
+   if(result.status==="fulfilled")return;
+   failures.push(names[index]+"："+(result.reason?.code||result.reason?.message||"unknown"));
+   console.error("[SIGMA admin read diagnostic] "+names[index]+" read failed",result.reason);
+  });
+  dashboardRowsCache=results[0].status==="fulfilled"?results[0].value.docs.map(x=>x.data()):[];
+  dashboardCleanRowsCache=results[1].status==="fulfilled"?results[1].value.docs.map(x=>x.data()):[];
+  dashboardWeaveRowsCache=results[2].status==="fulfilled"?results[2].value.docs.map(x=>x.data()):[];
   renderDashboardCalendar();updateDashboardMetrics(dashboardSelectedDate);
-  const endDate=new Date(dashboardSelectedDate+"T12:00:00"),startDate=new Date(endDate);startDate.setDate(endDate.getDate()-6);
-  renderRepairTrend(dashboardRowsCache,dashboardDateKey(startDate),dashboardSelectedDate);
+  if(results[0].status!=="fulfilled"){
+   ["metricTodayQty","metricSprayQty","metricHandQty","metricBatchCount"].forEach(id=>document.getElementById(id).textContent="—");
+   document.getElementById("repairTrend").textContent="修色工单读取失败："+(results[0].reason?.code||results[0].reason?.message||"unknown");
+  }else{
+   const endDate=new Date(dashboardSelectedDate+"T12:00:00"),startDate=new Date(endDate);startDate.setDate(endDate.getDate()-6);
+   renderRepairTrend(dashboardRowsCache,dashboardDateKey(startDate),dashboardSelectedDate);
+  }
+  if(results[1].status!=="fulfilled")document.getElementById("metricCleanQty").textContent="—";
+  if(results[2].status!=="fulfilled")document.getElementById("metricWeaveQty").textContent="—";
+  if(failures.length)message.textContent="部分数据读取失败："+failures.join("；")+"。其他成功读取的部门仍可正常查看。";
   await loadFinanceOverview();
  }catch(error){
   if(requestId!==dashboardLoadSequence)return;
