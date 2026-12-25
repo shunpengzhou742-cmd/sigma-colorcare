@@ -36,6 +36,24 @@ if (!html.includes('#appView .module-page input[type="checkbox"]')) {
   throw new Error("Checkbox controls must keep their dedicated compact sizing rule.");
 }
 
+// Attendance is a separate admin-only ledger and must never be treated as payroll.
+for (const required of [
+  'id="attendanceDate"', 'id="attendanceList"', 'id="saveAttendanceBtn"',
+  'attendanceRecords', 'value:"present"', 'value:"leave"', 'value:"absent"', 'value:"holiday"',
+  'createdBy:auth.currentUser.uid', 'updatedBy:auth.currentUser.uid'
+]) {
+  if (!html.includes(required)) throw new Error("Missing attendance workflow safeguard: " + required);
+}
+if (!html.includes('if(currentRole!=="admin")return;') || !html.includes('if(currentRole!=="admin"||!auth.currentUser)return;')) {
+  throw new Error("Attendance read and write handlers must be admin-only.");
+}
+if (!html.includes('where("workDate","==",date)')) {
+  throw new Error("Attendance records must be loaded for one selected date.");
+}
+if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
+  throw new Error("Attendance status must be selected from the allowed status list.");
+}
+
 // Cross-platform viewport and install-layout safeguards.
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 if (!html.includes('name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"')) {
