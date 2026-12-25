@@ -2275,7 +2275,7 @@ async function loadWageRates(){
 
 function employeeProductionText(zh,vi){return lang==="vi"?vi:zh;}
 function employeeProductionMonthRange(month){
- if(!/^\\d{4}-\\d{2}$/.test(month))throw new Error("INVALID_MONTH");
+ if(!/^\d{4}-\d{2}$/.test(month))throw new Error("INVALID_MONTH");
  const [year,monthNumber]=month.split("-").map(Number);
  const lastDay=new Date(year,monthNumber,0).getDate();
  return {start:month+"-01",end:month+"-"+String(lastDay).padStart(2,"0")};
