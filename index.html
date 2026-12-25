@@ -1135,6 +1135,14 @@ body.theme-dark:not(.festival-theme) .status{background:rgba(8,24,48,.48)!import
         <p id="attendanceMessage" class="small" role="status" aria-live="polite"></p>
       </div>
 
+      <div class="dashboard-section-title"><h3>月度考勤汇总 / Tổng hợp chấm công tháng</h3><span>按已保存记录统计</span></div>
+      <div class="work-panel" id="attendanceMonthlyPanel">
+        <label for="attendanceMonth">统计月份 / Tháng thống kê</label>
+        <input id="attendanceMonth" type="month" required>
+        <button id="loadAttendanceMonthBtn" class="dark" type="button">查询月度考勤 / Xem tổng hợp tháng</button>
+        <div id="attendanceMonthlySummary" aria-live="polite" class="small">选择月份后查询。 / Chọn tháng để xem.</div>
+      </div>
+
       <div class="dashboard-section-title"><h3 data-i18n="expenseTitle">其他经营费用登记</h3><span data-i18n="expenseAdminOnly">仅负责人录入</span></div>
       <form id="expenseForm" class="work-panel">
         <label data-i18n="expenseMode">登记方式</label>
@@ -2361,6 +2369,53 @@ async function saveAttendanceForDate(){
 document.getElementById("attendanceDate").value=localWorkDate();
 document.getElementById("loadAttendanceBtn").addEventListener("click",loadAttendanceForDate);
 document.getElementById("saveAttendanceBtn").addEventListener("click",saveAttendanceForDate);
+
+function attendanceMonthMessage(message,isError=false){
+ const target=document.getElementById("attendanceMonthlySummary");
+ target.textContent=message;target.style.color=isError?"#b91c1c":"";
+}
+async function loadAttendanceMonthlySummary(){
+ if(currentRole!=="admin")return;
+ const month=document.getElementById("attendanceMonth").value;
+ if(!/^\\d{4}-\\d{2}$/.test(month)){attendanceMonthMessage("请选择有效月份。 / Chọn tháng hợp lệ.",true);return;}
+ const button=document.getElementById("loadAttendanceMonthBtn");button.disabled=true;
+ attendanceMonthMessage("正在汇总考勤…… / Đang tổng hợp...");
+ try{
+  const start=month+"-01";
+  const [year,monthNumber]=month.split("-").map(Number);
+  const end=new Date(year,monthNumber,0).toISOString().slice(0,10);
+  const snap=await getDocs(query(collection(db,"attendanceRecords"),where("workDate",">=",start),where("workDate","<=",end)));
+  const totals=new Map();
+  for(const employee of employeeCache.filter(item=>item.status==="active")){
+   const uid=employee.uid||employee.id;
+   totals.set(uid,{uid,name:employee.name||employee.email||uid,departmentId:(employee.departmentIds||[])[0]||0,present:0,leave:0,absent:0,holiday:0,recorded:0});
+  }
+  snap.docs.forEach(item=>{
+   const record=item.data();
+   const row=totals.get(record.employeeUid)||{uid:record.employeeUid,name:record.employeeUid,departmentId:record.departmentId,present:0,leave:0,absent:0,holiday:0,recorded:0};
+   if(Object.prototype.hasOwnProperty.call(row,record.status)){row[record.status]++;row.recorded++;}
+   totals.set(record.employeeUid,row);
+  });
+  const rows=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  if(!rows.length){attendanceMonthMessage("没有员工记录。 / Không có nhân viên.");return;}
+  const table=document.createElement("div");
+  const header=document.createElement("div");header.className="work-summary-row";header.textContent="员工 / Nhân viên · 出勤 · 请假 · 缺勤 · 休息";table.append(header);
+  rows.forEach(row=>{
+   const line=document.createElement("div");line.className="work-summary-row";
+   line.textContent=row.name+" · "+row.present+" · "+row.leave+" · "+row.absent+" · "+row.holiday;
+   table.append(line);
+  });
+  const total=document.createElement("p");total.className="small";
+  total.textContent="已读取 "+snap.size+" 条已保存记录；未登记日期不自动视为缺勤。 / "+snap.size+" bản ghi; ngày chưa ghi không tự động tính là vắng.";
+  table.append(total);
+  const target=document.getElementById("attendanceMonthlySummary");target.replaceChildren(table);target.style.color="";
+ }catch(error){
+  console.error("Attendance monthly summary error",error);
+  attendanceMonthMessage("汇总失败 / Lỗi tổng hợp: "+(error.code||error.message||"unknown"),true);
+ }finally{button.disabled=false;}
+}
+document.getElementById("attendanceMonth").value=localWorkDate().slice(0,7);
+document.getElementById("loadAttendanceMonthBtn").addEventListener("click",loadAttendanceMonthlySummary);
 
 function applyEffectiveWage(){
  const date=document.getElementById("accountingDate")?.value;
