@@ -2318,10 +2318,10 @@ function renderAttendanceRows(records=[]){
   allowed.forEach(id=>{const option=document.createElement("option");option.value=String(id);option.textContent=attendanceLabel(attendanceDepartments.find(x=>x.id===id));dept.append(option);});
   if(!allowed.length){const option=document.createElement("option");option.value="";option.textContent="未分配小组";dept.append(option);dept.disabled=true;}
   const status=document.createElement("select");status.setAttribute("aria-label","考勤状态");
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=lang==="vi"?"Chọn trạng thái":"请选择状态";placeholder.disabled=true;placeholder.selected=true;status.append(placeholder);
   attendanceStatuses.forEach(item=>{const option=document.createElement("option");option.value=item.value;option.textContent=attendanceLabel(item);status.append(option);});
   const old=existing.get(employee.uid||employee.id);
   if(old){if(allowed.includes(Number(old.departmentId)))dept.value=String(old.departmentId);status.value=old.status;}
-  else status.value="present";
   const note=document.createElement("input");note.type="text";note.maxLength=300;note.placeholder=lang==="vi"?"Ghi chú (không bắt buộc)":"备注（选填）";note.value=old?.note||"";
   note.className="attendance-note";
   controls.append(dept,status,note);row.append(heading,meta,controls);
@@ -2351,15 +2351,21 @@ async function saveAttendanceForDate(){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const rows=[...document.querySelectorAll("#attendanceList [data-employee-uid]")];
  if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
+ const prepared=rows.map(row=>{
+  const employeeUid=row.dataset.employeeUid;
+  const departmentId=Number(row.querySelector("select[aria-label='员工小组']").value);
+  const status=row.querySelector("select[aria-label='考勤状态']").value;
+  const note=row.querySelector(".attendance-note").value.trim();
+  if(!employeeUid||![1,2,3].includes(departmentId)||!attendanceStatuses.some(item=>item.value===status)){
+   throw new Error("请为每位员工选择有效小组和考勤状态后再保存。 / Chọn nhóm và trạng thái cho từng nhân viên.");
+  }
+  return {employeeUid,departmentId,status,note};
+ });
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
-  for(const row of rows){
-   const employeeUid=row.dataset.employeeUid;
-   const departmentId=Number(row.querySelector("select[aria-label='员工小组']").value);
-   const status=row.querySelector("select[aria-label='考勤状态']").value;
-   const note=row.querySelector(".attendance-note").value.trim();
-   if(![1,2,3].includes(departmentId)||!attendanceStatuses.some(item=>item.value===status))continue;
+  for(const entry of prepared){
+   const {employeeUid,departmentId,status,note}=entry;
    const ref=doc(db,"attendanceRecords",date+"_"+employeeUid);
    const old=await getDoc(ref);
    const payload={employeeUid,departmentId,workDate:date,status,note,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()};
@@ -2392,7 +2398,13 @@ async function loadAttendanceMonthlySummary(){
   const [year,monthNumber]=month.split("-").map(Number);
   const lastDay=new Date(year,monthNumber,0).getDate();
   const end=year+"-"+String(monthNumber).padStart(2,"0")+"-"+String(lastDay).padStart(2,"0");
-  const snap=await getDocs(query(collection(db,"attendanceRecords"),where("workDate",">=",start),where("workDate","<=",end)));
+  const base=collection(db,"attendanceRecords"),records=[];
+  let pageQuery=query(base,where("workDate",">=",start),where("workDate","<=",end),orderBy("workDate"),limit(500));
+  while(true){
+   const page=await getDocs(pageQuery);records.push(...page.docs);
+   if(page.size<500)break;
+   pageQuery=query(base,where("workDate",">=",start),where("workDate","<=",end),orderBy("workDate"),startAfter(page.docs[page.docs.length-1]),limit(500));
+  }
   const totals=new Map();
   for(const employee of employeeCache.filter(item=>item.status==="active")){
    const uid=employee.uid||employee.id;
@@ -2414,7 +2426,7 @@ async function loadAttendanceMonthlySummary(){
    table.append(line);
   });
   const total=document.createElement("p");total.className="small";
-  total.textContent="已读取 "+snap.size+" 条已保存记录；未登记日期不自动视为缺勤。 / "+snap.size+" bản ghi; ngày chưa ghi không tự động tính là vắng.";
+  total.textContent="已读取 "+records.length+" 条已保存记录；未登记日期不自动视为缺勤。 / "+records.length+" bản ghi; ngày chưa ghi không tự động tính là vắng.";
   table.append(total);
   const target=document.getElementById("attendanceMonthlySummary");target.replaceChildren(table);target.style.color="";
  }catch(error){
