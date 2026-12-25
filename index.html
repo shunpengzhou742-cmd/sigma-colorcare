@@ -1122,6 +1122,18 @@ body.theme-dark:not(.festival-theme) .status{background:rgba(8,24,48,.48)!import
       </form>
       <div id="wageRateHistory" class="work-panel"><p class="small" data-i18n="wageHistoryLoading">正在读取日薪历史……</p></div>
 
+      <div class="dashboard-section-title"><h3>员工个人产量汇总</h3><span>只读工单数据 · 不作为工资结算</span></div>
+      <div class="work-panel" id="employeeProductionPanel">
+        <label for="employeeProductionMonth">统计月份 / Tháng thống kê</label>
+        <div class="form-grid">
+          <input id="employeeProductionMonth" type="month" aria-label="统计月份">
+          <button id="loadEmployeeProductionBtn" class="primary" type="button">查询个人产量 / Xem sản lượng</button>
+        </div>
+        <p id="employeeProductionMessage" class="small" role="status" aria-live="polite">选择月份后查询已提交工单数量。</p>
+        <div id="employeeProductionSummary" class="small"></div>
+        <div id="employeeProductionResults"></div>
+      </div>
+
       <div class="dashboard-section-title"><h3 data-i18n="expenseTitle">其他经营费用登记</h3><span data-i18n="expenseAdminOnly">仅负责人录入</span></div>
       <form id="expenseForm" class="work-panel">
         <label data-i18n="expenseMode">登记方式</label>
@@ -1286,7 +1298,7 @@ import {
   getAuth, signInWithEmailAndPassword, signInWithRedirect, onAuthStateChanged, signOut,
   GoogleAuthProvider, linkWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, query, where, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, query, where, limit, orderBy, startAfter, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyByXsPal78Fx7568VOlbGE3Q9SriQi1Utw",
@@ -2260,6 +2272,125 @@ async function loadWageRates(){
   target.textContent=tr("wageHistoryError")+(error.code||error.message||"unknown");
  }
 }
+
+function employeeProductionText(zh,vi){return lang==="vi"?vi:zh;}
+function employeeProductionMonthRange(month){
+ if(!/^\d{4}-\d{2}$/.test(month))throw new Error("INVALID_MONTH");
+ const [year,monthNumber]=month.split("-").map(Number);
+ const lastDay=new Date(year,monthNumber,0).getDate();
+ return {start:month+"-01",end:month+"-"+String(lastDay).padStart(2,"0")};
+}
+function renderEmployeeProduction(rows,meta){
+ const root=document.getElementById("employeeProductionResults");
+ const summary=document.getElementById("employeeProductionSummary");
+ root.replaceChildren();
+ const total={repair:0,spray:0,hand:0,clean:0,weave:0};
+ rows.forEach(row=>{
+  total.repair+=row.repair;total.spray+=row.spray;total.hand+=row.hand;
+  total.clean+=row.clean;total.weave+=row.weave;
+ });
+ const all=total.repair+total.clean+total.weave;
+ summary.textContent=employeeProductionText(
+  "已读取 "+meta.loaded+" 个部门工单集合；提交数量合计 "+all+" 件（修色 "+total.repair+"、清洗 "+total.clean+"、修织 "+total.weave+"）。",
+  "Đã đọc "+meta.loaded+" nhóm phiếu; tổng số lượng đã gửi "+all+" sản phẩm (sửa màu "+total.repair+", giặt "+total.clean+", sửa dệt "+total.weave+")."
+ );
+ if(!rows.length){
+  root.textContent=employeeProductionText("该月份没有查到工单。","Không tìm thấy phiếu công việc trong tháng này.");
+  return;
+ }
+ const table=document.createElement("table");
+ const thead=document.createElement("thead"),head=document.createElement("tr");
+ const labels=lang==="vi"
+  ?["Nhân viên","Bộ phận sửa màu","Phun","Vẽ tay","Giặt","Sửa dệt","Ngày có phiếu","Tổng"]
+  :["员工","修色","喷色","手工","清洗","修织","工单天数","总计"];
+ labels.forEach(label=>{const th=document.createElement("th");th.textContent=label;head.append(th);});
+ thead.append(head);table.append(thead);
+ const tbody=document.createElement("tbody");
+ rows.sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name)).forEach(row=>{
+  const trEl=document.createElement("tr");
+  const values=[row.name,row.repair,row.spray,row.hand,row.clean,row.weave,row.days,row.total];
+  values.forEach((value,index)=>{
+   const cell=document.createElement("td");cell.textContent=String(value);
+   if(index>0)cell.style.textAlign="right";
+   trEl.append(cell);
+  });
+  tbody.append(trEl);
+ });
+ table.append(tbody);root.append(table);
+ if(meta.failed.length){
+  const warning=document.createElement("p");warning.className="small";
+  warning.textContent=employeeProductionText("部分集合读取失败，以上为不完整数据：","Một số nhóm dữ liệu không đọc được, kết quả trên chưa đầy đủ: ")+meta.failed.join("、");
+  warning.style.color="#b45309";root.append(warning);
+ }
+
+}
+async function loadEmployeeProductionSummary(){
+ if(currentRole!=="admin"||!auth.currentUser)return;
+ const button=document.getElementById("loadEmployeeProductionBtn");
+ const message=document.getElementById("employeeProductionMessage");
+ const results=document.getElementById("employeeProductionResults");
+ const month=document.getElementById("employeeProductionMonth").value;
+ let range;
+ try{range=employeeProductionMonthRange(month);}catch(error){
+  message.textContent=employeeProductionText("请选择有效月份。","Vui lòng chọn tháng hợp lệ.");return;
+ }
+ button.disabled=true;
+ message.textContent=employeeProductionText("正在读取三个部门的工单……","Đang tải phiếu công việc của ba bộ phận...");
+ results.replaceChildren();
+ const sources=[
+  {key:"repair",label:employeeProductionText("修色","Sửa màu"),collection:"repairWorkOrders"},
+  {key:"clean",label:employeeProductionText("清洗","Giặt"),collection:"cleanWorkOrders"},
+  {key:"weave",label:employeeProductionText("修织","Sửa dệt"),collection:"weaveWorkOrders"}
+ ];
+ try{
+  const settled=await Promise.allSettled(sources.map(async source=>{
+   const base=collection(db,source.collection),docs=[];
+   let pageQuery=query(base,where("workDate",">=",range.start),where("workDate","<=",range.end),orderBy("workDate"),limit(500));
+   while(true){
+    const page=await getDocs(pageQuery);
+    docs.push(...page.docs);
+    if(page.size<500)break;
+    pageQuery=query(base,where("workDate",">=",range.start),where("workDate","<=",range.end),orderBy("workDate"),startAfter(page.docs[page.docs.length-1]),limit(500));
+   }
+   return docs;
+  }));
+  const employeeMap=new Map(employeeCache.map(employee=>[employee.id,{name:employee.name||employee.email||employee.id}]));
+  const aggregates=new Map();
+  const failed=[];
+  let loaded=0;
+  settled.forEach((result,index)=>{
+   const source=sources[index];
+   if(result.status!=="fulfilled"){
+    failed.push(source.label+" ("+(result.reason?.code||"read-error")+")");return;
+   }
+   loaded++;
+   result.value.forEach(docSnap=>{
+    const item=docSnap.data(),uid=item.employeeUid||"unknown";
+    if(!aggregates.has(uid)){
+     aggregates.set(uid,{uid,name:employeeMap.get(uid)?.name||uid,repair:0,spray:0,hand:0,clean:0,weave:0,daysSet:new Set(),total:0});
+    }
+    const row=aggregates.get(uid),quantity=Number(item.quantity)||0;
+    if(!Number.isSafeInteger(quantity)||quantity<0)return;
+    if(source.key==="repair"){
+     row.repair+=quantity;
+     if(Number(item.repairTypeId)===101)row.spray+=quantity;
+     else if(Number(item.repairTypeId)===102)row.hand+=quantity;
+    }else row[source.key]+=quantity;
+    if(item.workDate)row.daysSet.add(item.workDate);
+    row.total+=quantity;
+   });
+  });
+  const rows=[...aggregates.values()].map(row=>({...row,days:row.daysSet.size})).filter(row=>row.total>0);
+  renderEmployeeProduction(rows,{loaded,failed});
+  message.textContent=employeeProductionText("统计范围："+range.start+" 至 "+range.end+"。仅统计员工提交的工单，不代表验收合格数量或应付工资。","Thời gian: "+range.start+" đến "+range.end+". Chỉ thống kê phiếu nhân viên đã gửi, không phải số lượng nghiệm thu hoặc tiền lương phải trả.");
+ }catch(error){
+  console.error("Employee production summary error:",error);
+  message.textContent=employeeProductionText("读取失败：","Lỗi tải dữ liệu: ")+(error.code||error.message||"unknown");
+ }finally{button.disabled=false;}
+}
+document.getElementById("employeeProductionMonth").value=localWorkDate().slice(0,7);
+document.getElementById("loadEmployeeProductionBtn").addEventListener("click",loadEmployeeProductionSummary);
+
 function applyEffectiveWage(){
  const date=document.getElementById("accountingDate")?.value;
  const departmentId=Number(document.getElementById("accountingDepartment")?.value);
