@@ -38,7 +38,7 @@ if (!html.includes('#appView .module-page input[type="checkbox"]')) {
 
 // Employee production summary must page through the selected month instead of silently truncating results.
 const productionSummaryStart = html.indexOf("async function loadEmployeeProductionSummary()");
-const productionSummaryEnd = html.indexOf('document.getElementById("employeeProductionMonth").value', productionSummaryStart);
+const productionSummaryEnd = html.indexOf("function applyEffectiveWage()", productionSummaryStart);
 if (productionSummaryStart < 0 || productionSummaryEnd < 0) {
   throw new Error("Could not locate the employee production summary query.");
 }
