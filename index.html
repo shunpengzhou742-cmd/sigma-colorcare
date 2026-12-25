@@ -2305,29 +2305,41 @@ function renderAttendanceRows(records=[]){
  const root=document.getElementById("attendanceList");root.replaceChildren();
  const existing=new Map(records.map(record=>[record.employeeUid,record]));
  const employees=employeeCache.filter(employee=>employee.status==="active");
- if(!employees.length){root.textContent="请先刷新员工名单。 / Vui lòng tải danh sách nhân viên.";return;}
+ const activeUids=new Set(employees.map(employee=>employee.uid||employee.id));
+ if(!employees.length&&!records.length){root.textContent="请先刷新员工名单。 / Vui lòng tải danh sách nhân viên.";return;}
  employees.forEach(employee=>{
-  const row=document.createElement("div");row.className="work-panel";
-  row.style.margin="10px 0";row.style.padding="12px";
-  const heading=document.createElement("strong");
-  heading.textContent=employee.name||employee.email||employee.uid;
-  const meta=document.createElement("div");meta.className="small";meta.textContent=employee.email||employee.uid;
+  const uid=employee.uid||employee.id,old=existing.get(uid);
+  const row=document.createElement("div");row.className="work-panel";row.style.margin="10px 0";row.style.padding="12px";
+  const heading=document.createElement("strong");heading.textContent=employee.name||employee.email||uid;
+  const meta=document.createElement("div");meta.className="small";meta.textContent=employee.email||uid;
   const controls=document.createElement("div");controls.className="form-grid";
   const dept=document.createElement("select");dept.setAttribute("aria-label","员工小组");
   const allowed=(Array.isArray(employee.departmentIds)?employee.departmentIds:[]).filter(id=>[1,2,3].includes(id));
-  allowed.forEach(id=>{const option=document.createElement("option");option.value=String(id);option.textContent=attendanceLabel(attendanceDepartments.find(x=>x.id===id));dept.append(option);});
-  if(!allowed.length){const option=document.createElement("option");option.value="";option.textContent="未分配小组";dept.append(option);dept.disabled=true;}
+  const oldDept=old?Number(old.departmentId):0;
+  const historicalDeptUnavailable=!!old&&!allowed.includes(oldDept);
+  if(historicalDeptUnavailable){
+   const option=document.createElement("option");option.value=String(oldDept);option.textContent=(lang==="vi"?"Nhóm lịch sử ":"历史小组 ")+oldDept+(lang==="vi"?" (chỉ xem)":"（仅查看）");dept.append(option);
+  }else{
+   allowed.forEach(id=>{const option=document.createElement("option");option.value=String(id);option.textContent=attendanceLabel(attendanceDepartments.find(x=>x.id===id));dept.append(option);});
+  }
+  if(!allowed.length&&!old){const option=document.createElement("option");option.value="";option.textContent="未分配小组";dept.append(option);}
   const status=document.createElement("select");status.setAttribute("aria-label","考勤状态");
   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=lang==="vi"?"Chọn trạng thái":"请选择状态";placeholder.disabled=true;placeholder.selected=true;status.append(placeholder);
   attendanceStatuses.forEach(item=>{const option=document.createElement("option");option.value=item.value;option.textContent=attendanceLabel(item);status.append(option);});
-  const old=existing.get(employee.uid||employee.id);
-  if(old){if(allowed.includes(Number(old.departmentId)))dept.value=String(old.departmentId);status.value=old.status;}
-  const note=document.createElement("input");note.type="text";note.maxLength=300;note.placeholder=lang==="vi"?"Ghi chú (không bắt buộc)":"备注（选填）";note.value=old?.note||"";
-  note.className="attendance-note";
-  controls.append(dept,status,note);row.append(heading,meta,controls);
-  row.dataset.employeeUid=employee.uid||employee.id;
-  row.dataset.employeeName=employee.name||employee.email||employee.uid||employee.id;
-  root.append(row);
+  if(old){if(!historicalDeptUnavailable&&allowed.includes(oldDept))dept.value=String(oldDept);status.value=old.status;}
+  const note=document.createElement("input");note.type="text";note.maxLength=300;note.placeholder=lang==="vi"?"Ghi chú (không bắt buộc)":"备注（选填）";note.value=old?.note||"";note.className="attendance-note";
+  if(historicalDeptUnavailable){dept.disabled=true;status.disabled=true;note.disabled=true;row.dataset.readonly="true";}
+  controls.append(dept,status,note);row.append(heading,meta,controls);row.dataset.employeeUid=uid;row.dataset.employeeName=employee.name||employee.email||uid;root.append(row);
+ });
+ records.forEach(record=>{
+  if(activeUids.has(record.employeeUid))return;
+  const employee=employeeCache.find(item=>(item.uid||item.id)===record.employeeUid);
+  const row=document.createElement("div");row.className="work-panel";row.style.margin="10px 0";row.style.padding="12px";
+  const heading=document.createElement("strong");heading.textContent=(employee&&(employee.name||employee.email))||record.employeeUid||"未知员工";
+  const meta=document.createElement("div");meta.className="small";meta.textContent=(lang==="vi"?"Nhân viên đã ngừng hoạt động · Chỉ xem":"已停用/离职员工 · 历史记录只读")+" · "+(record.employeeUid||"");
+  const detail=document.createElement("div");detail.className="small";const status=attendanceStatuses.find(item=>item.value===record.status);
+  detail.textContent=[attendanceLabel(attendanceDepartments.find(item=>item.id===Number(record.departmentId))),attendanceLabel(status),record.note].filter(Boolean).join(" · ");
+  row.append(heading,meta,detail);root.append(row);
  });
 }
 async function loadAttendanceForDate(){
@@ -2353,6 +2365,7 @@ async function saveAttendanceForDate(){
  if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
  const prepared=[];
  for(const row of rows){
+  if(row.dataset.readonly==="true")continue;
   const employeeUid=row.dataset.employeeUid;
   const departmentId=Number(row.querySelector("select[aria-label='员工小组']").value);
   const status=row.querySelector("select[aria-label='考勤状态']").value;
@@ -2362,6 +2375,7 @@ async function saveAttendanceForDate(){
   }
   prepared.push({employeeUid,departmentId,status,note});
  }
+ if(!prepared.length){attendanceMessage("没有可编辑的考勤记录；历史记录保持只读。 / Không có bản ghi có thể chỉnh sửa.",true);return;}
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
