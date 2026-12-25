@@ -84,3 +84,25 @@ The finalized statement must retain a snapshot of the rates and calculation inpu
 5. Who can finalize a month and whether a finalized month can be reopened.
 
 No payroll calculation code or Firestore rules should be changed until these rules are confirmed and tested against representative examples.
+
+
+## 7. Additional UI verification on main
+
+The existing main-branch UI already contains:
+- A **工资管理** navigation item and a `module-salary` page.
+- A `wageRateForm` for department, effective date, and per-person daily VND rate.
+- A `wageRateHistory` list loaded from `appSettings/departmentWages`.
+- The effective department rate is copied into the daily department accounting form for the selected work date.
+- An admin employee directory that loads `employees` and displays each employee's name/email, department access, and active/disabled state.
+
+This confirms the existing wage screen is a department-rate configuration screen, not an individual salary statement screen. The employee directory is reusable as the source of employee identities, but it does not itself contain attendance or individual pay history.
+
+## 8. Safe implementation sequence
+
+1. Add a read-only admin preview that aggregates existing submitted work orders by employee, date, and department. Label all quantities as **submitted**, not approved or payable.
+2. Add an attendance workflow only after deciding who records attendance and which statuses affect pay.
+3. Add employee/department pay rules after the pay mode and piece-rate eligibility are confirmed.
+4. Add draft payroll calculation and side-by-side test examples before enabling finalization.
+5. Add employee self-service statements only after Firestore rules have been emulator-tested for cross-employee denial and admin access.
+
+The read-only production preview must not write payroll documents, change work orders, or feed department profit calculations.
