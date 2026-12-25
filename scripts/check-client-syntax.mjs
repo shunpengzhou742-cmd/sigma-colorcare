@@ -13,6 +13,24 @@ if (!html.includes('classList.toggle("hidden", identity.role !== "admin")')) {
   throw new Error("Admin-only panels must be hidden for non-admin users.");
 }
 
+// Admin dashboard and finance reads must fail independently. A denied collection
+// must not blank successful department data or silently reuse stale caches.
+const financeStart = html.indexOf("async function loadFinanceOverview(){");
+const financeEnd = html.indexOf("\nlet dashboardCleanRowsCache", financeStart);
+if (financeStart < 0 || financeEnd < 0 || !html.slice(financeStart, financeEnd).includes("Promise.allSettled")) {
+  throw new Error("Finance collections must be loaded independently with Promise.allSettled.");
+}
+const dashboardStart = html.indexOf("async function loadDashboard(){");
+const dashboardEnd = html.indexOf("\ndocument.getElementById(\"calendarPrev\")", dashboardStart);
+if (dashboardStart < 0 || dashboardEnd < 0) throw new Error("Could not locate the admin dashboard loader.");
+const dashboardLoader = html.slice(dashboardStart, dashboardEnd);
+if (!dashboardLoader.includes("Promise.allSettled") ||
+    !dashboardLoader.includes("dashboardRowsCache=results[0].status===\"fulfilled\"") ||
+    !dashboardLoader.includes("dashboardCleanRowsCache=results[1].status===\"fulfilled\"") ||
+    !dashboardLoader.includes("dashboardWeaveRowsCache=results[2].status===\"fulfilled\"")) {
+  throw new Error("Dashboard department reads must be independent and clear failed-source caches.");
+}
+
 // Guard the interactive calendar's bilingual UI and Vietnam-local date context.
 const viStart = html.indexOf("  vi: {");
 const viEnd = html.indexOf("\n  }\n};", viStart);
