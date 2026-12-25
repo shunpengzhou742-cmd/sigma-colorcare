@@ -2351,16 +2351,17 @@ async function saveAttendanceForDate(){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const rows=[...document.querySelectorAll("#attendanceList [data-employee-uid]")];
  if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
- const prepared=rows.map(row=>{
+ const prepared=[];
+ for(const row of rows){
   const employeeUid=row.dataset.employeeUid;
   const departmentId=Number(row.querySelector("select[aria-label='员工小组']").value);
   const status=row.querySelector("select[aria-label='考勤状态']").value;
   const note=row.querySelector(".attendance-note").value.trim();
   if(!employeeUid||![1,2,3].includes(departmentId)||!attendanceStatuses.some(item=>item.value===status)){
-   throw new Error("请为每位员工选择有效小组和考勤状态后再保存。 / Chọn nhóm và trạng thái cho từng nhân viên.");
+   attendanceMessage("请为每位员工选择有效小组和考勤状态后再保存。 / Chọn nhóm và trạng thái cho từng nhân viên.",true);return;
   }
-  return {employeeUid,departmentId,status,note};
- });
+  prepared.push({employeeUid,departmentId,status,note});
+ }
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
@@ -2410,7 +2411,7 @@ async function loadAttendanceMonthlySummary(){
    const uid=employee.uid||employee.id;
    totals.set(uid,{uid,name:employee.name||employee.email||uid,departmentId:(employee.departmentIds||[])[0]||0,present:0,leave:0,absent:0,holiday:0,recorded:0});
   }
-  snap.docs.forEach(item=>{
+  records.forEach(item=>{
    const record=item.data();
    const row=totals.get(record.employeeUid)||{uid:record.employeeUid,name:record.employeeUid,departmentId:record.departmentId,present:0,leave:0,absent:0,holiday:0,recorded:0};
    if(Object.prototype.hasOwnProperty.call(row,record.status)){row[record.status]++;row.recorded++;}
