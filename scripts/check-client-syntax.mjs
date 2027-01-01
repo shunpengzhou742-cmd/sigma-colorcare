@@ -57,6 +57,9 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
 if (!html.includes("const batch=writeBatch(db);") || !html.includes("await batch.commit();")) {
   throw new Error("Daily attendance records must be saved in one atomic Firestore batch.");
 }
+if (!html.includes("if(prepared.length>15)throw new Error(\"ATTENDANCE_BATCH_LIMIT\");")) {
+  throw new Error("Attendance batch size must stay within Firestore security-rule access limits.");
+}
 
 // Employee attendance comparison headers and range status must follow the selected UI language.
 if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
