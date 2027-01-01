@@ -54,6 +54,14 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
   throw new Error("Attendance status must be selected from the allowed status list.");
 }
 
+// Employee attendance comparison headers and range status must follow the selected UI language.
+if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
+  throw new Error("Employee attendance comparison must provide Vietnamese column headers.");
+}
+if (!html.includes('"Phạm vi thống kê: "'+start+" đến "+end)) {
+  throw new Error("Employee attendance comparison must provide Vietnamese range guidance.");
+}
+
 // Employee production summary must page through the selected month instead of silently truncating results.
 const productionSummaryStart = html.indexOf("async function loadEmployeeProductionSummary()");
 const productionSummaryEnd = html.indexOf("function applyEffectiveWage()", productionSummaryStart);
