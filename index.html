@@ -2309,6 +2309,17 @@ const attendanceStatuses=[
  {value:"holiday",zh:"休息日",vi:"Ngày nghỉ"}
 ];
 function attendanceLabel(item){return lang==="vi"?item.vi:item.zh;}
+function isValidAttendanceDate(value){
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;
+ const [year,month,day]=value.split("-").map(Number);
+ const parsed=new Date(value+"T00:00:00Z");
+ return parsed.getUTCFullYear()===year&&parsed.getUTCMonth()+1===month&&parsed.getUTCDate()===day;
+}
+function isValidAttendanceMonth(value){
+ if(!/^\\d{4}-\\d{2}$/.test(value))return false;
+ const month=Number(value.slice(5,7));
+ return month>=1&&month<=12;
+}
 function attendanceMessage(text,isError=false){
  const el=document.getElementById("attendanceMessage");
  el.textContent=text;el.style.color=isError?"#b91c1c":"";
