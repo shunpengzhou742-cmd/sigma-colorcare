@@ -54,6 +54,25 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
   throw new Error("Attendance status must be selected from the allowed status list.");
 }
 
+// Employee production summary must page through the selected month instead of silently truncating results.
+const productionSummaryStart = html.indexOf("async function loadEmployeeProductionSummary()");
+const productionSummaryEnd = html.indexOf("function applyEffectiveWage()", productionSummaryStart);
+if (productionSummaryStart < 0 || productionSummaryEnd < 0) {
+  throw new Error("Could not locate the employee production summary query.");
+}
+const productionSummaryQuery = html.slice(productionSummaryStart, productionSummaryEnd);
+for (const required of ['where("workDate",">=",range.start)', 'where("workDate","<=",range.end)', 'orderBy("workDate")', 'startAfter(page.docs[page.docs.length-1])', 'limit(500)']) {
+  if (!productionSummaryQuery.includes(required)) {
+    throw new Error("Employee production summary must use cursor pagination: " + required);
+  }
+}
+if (productionSummaryQuery.includes("limit(1000)")) {
+  throw new Error("Employee production summary must not silently stop at 1,000 records.");
+}
+if (!productionSummaryQuery.includes("Promise.allSettled")) {
+  throw new Error("Employee production departments must load independently.");
+}
+
 // Cross-platform viewport and install-layout safeguards.
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 if (!html.includes('name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"')) {
