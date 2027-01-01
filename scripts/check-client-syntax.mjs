@@ -54,6 +54,10 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
   throw new Error("Attendance status must be selected from the allowed status list.");
 }
 
+if (!html.includes("const batch=writeBatch(db);") || !html.includes("await batch.commit();")) {
+  throw new Error("Daily attendance records must be saved in one atomic Firestore batch.");
+}
+
 // Employee attendance comparison headers and range status must follow the selected UI language.
 if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
   throw new Error("Employee attendance comparison must provide Vietnamese column headers.");
