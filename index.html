@@ -1326,7 +1326,7 @@ import {
   getAuth, signInWithEmailAndPassword, signInWithRedirect, onAuthStateChanged, signOut,
   GoogleAuthProvider, linkWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, query, where, limit, orderBy, startAfter, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, runTransaction, Timestamp, serverTimestamp, collection, getDocs, updateDoc, addDoc, writeBatch, query, where, limit, orderBy, startAfter, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyByXsPal78Fx7568VOlbGE3Q9SriQi1Utw",
@@ -2391,14 +2391,19 @@ async function saveAttendanceForDate(){
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
-  for(const entry of prepared){
+  if(prepared.length>500)throw new Error("ATTENDANCE_BATCH_LIMIT");
+  const existing=await Promise.all(prepared.map(async entry=>{
+   const ref=doc(db,"attendanceRecords",date+"_"+entry.employeeUid);
+   return {entry,ref,snapshot:await getDoc(ref)};
+  }));
+  const batch=writeBatch(db);
+  existing.forEach(({entry,ref,snapshot})=>{
    const {employeeUid,departmentId,status,note}=entry;
-   const ref=doc(db,"attendanceRecords",date+"_"+employeeUid);
-   const old=await getDoc(ref);
    const payload={employeeUid,departmentId,workDate:date,status,note,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()};
-   if(old.exists())await updateDoc(ref,payload);
-   else await setDoc(ref,{...payload,createdBy:auth.currentUser.uid,createdAt:serverTimestamp()});
-  }
+   if(snapshot.exists())batch.update(ref,payload);
+   else batch.set(ref,{...payload,createdBy:auth.currentUser.uid,createdAt:serverTimestamp()});
+  });
+  await batch.commit();
   attendanceMessage("考勤已保存。 / Đã lưu chấm công.");
   await loadAttendanceForDate();
  }catch(error){
