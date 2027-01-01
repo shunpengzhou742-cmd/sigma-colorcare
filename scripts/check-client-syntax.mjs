@@ -61,6 +61,10 @@ if (!html.includes("if(prepared.length>15){attendanceMessage(") || !html.include
   throw new Error("Attendance batch size must stay within Firestore security-rule access limits and explain the limit.");
 }
 
+if (!html.includes("function isValidAttendanceDate(value)") || !html.includes("function isValidAttendanceMonth(value)") || !html.includes("!isValidAttendanceDate(date)") || !html.includes("!isValidAttendanceMonth(month)")) {
+  throw new Error("Attendance dates and monthly reports must reject impossible calendar values.");
+}
+
 // Employee attendance comparison headers and range status must follow the selected UI language.
 if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
   throw new Error("Employee attendance comparison must provide Vietnamese column headers.");
