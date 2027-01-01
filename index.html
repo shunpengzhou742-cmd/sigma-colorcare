@@ -2391,7 +2391,7 @@ async function saveAttendanceForDate(){
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
-  if(prepared.length>500)throw new Error("ATTENDANCE_BATCH_LIMIT");
+  if(prepared.length>15)throw new Error("ATTENDANCE_BATCH_LIMIT");
   const existing=await Promise.all(prepared.map(async entry=>{
    const ref=doc(db,"attendanceRecords",date+"_"+entry.employeeUid);
    return {entry,ref,snapshot:await getDoc(ref)};
