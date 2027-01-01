@@ -2310,13 +2310,13 @@ const attendanceStatuses=[
 ];
 function attendanceLabel(item){return lang==="vi"?item.vi:item.zh;}
 function isValidAttendanceDate(value){
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const [year,month,day]=value.split("-").map(Number);
  const parsed=new Date(value+"T00:00:00Z");
  return parsed.getUTCFullYear()===year&&parsed.getUTCMonth()+1===month&&parsed.getUTCDate()===day;
 }
 function isValidAttendanceMonth(value){
- if(!/^\\d{4}-\\d{2}$/.test(value))return false;
+ if(!/^\d{4}-\d{2}$/.test(value))return false;
  const month=Number(value.slice(5,7));
  return month>=1&&month<=12;
 }
@@ -2368,7 +2368,7 @@ function renderAttendanceRows(records=[]){
 async function loadAttendanceForDate(){
  if(currentRole!=="admin")return;
  const date=document.getElementById("attendanceDate").value;
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ if(!isValidAttendanceDate(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const button=document.getElementById("loadAttendanceBtn");button.disabled=true;
  attendanceMessage("正在读取当天考勤…… / Đang tải dữ liệu...");
  try{
@@ -2383,7 +2383,7 @@ async function loadAttendanceForDate(){
 async function saveAttendanceForDate(){
  if(currentRole!=="admin"||!auth.currentUser)return;
  const date=document.getElementById("attendanceDate").value;
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
+ if(!isValidAttendanceDate(date)){attendanceMessage("请选择有效日期。 / Chọn ngày hợp lệ.",true);return;}
  const rows=[...document.querySelectorAll("#attendanceList [data-employee-uid]")];
  if(!rows.length){attendanceMessage("没有可保存的员工记录。 / Không có dữ liệu nhân viên.",true);return;}
  const prepared=[];
@@ -2433,7 +2433,7 @@ function attendanceMonthMessage(message,isError=false){
 async function loadAttendanceMonthlySummary(){
  if(currentRole!=="admin")return;
  const month=document.getElementById("attendanceMonth").value;
- if(!/^\d{4}-\d{2}$/.test(month)){attendanceMonthMessage("请选择有效月份。 / Chọn tháng hợp lệ.",true);return;}
+ if(!isValidAttendanceMonth(month)){attendanceMonthMessage("请选择有效月份。 / Chọn tháng hợp lệ.",true);return;}
  const button=document.getElementById("loadAttendanceMonthBtn");button.disabled=true;
  attendanceMonthMessage("正在汇总考勤…… / Đang tổng hợp...");
  try{
@@ -2487,7 +2487,7 @@ async function loadEmployeeAttendanceComparison(){
  const message=document.getElementById("employeeAttendanceCompareMessage");
  const results=document.getElementById("employeeAttendanceCompareResults");
  const button=document.getElementById("loadEmployeeAttendanceCompareBtn");
- if(!/^\d{4}-\d{2}$/.test(month)){message.textContent="请选择有效月份。 / Chọn tháng hợp lệ.";return;}
+ if(!isValidAttendanceMonth(month)){message.textContent="请选择有效月份。 / Chọn tháng hợp lệ.";return;}
  const [year,monthNumber]=month.split("-").map(Number);
  const lastDay=new Date(year,monthNumber,0).getDate();
  const start=month+"-01";
