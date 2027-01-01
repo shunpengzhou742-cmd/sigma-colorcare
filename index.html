@@ -2388,10 +2388,10 @@ async function saveAttendanceForDate(){
   prepared.push({employeeUid,departmentId,status,note});
  }
  if(!prepared.length){attendanceMessage("没有可编辑的考勤记录；历史记录保持只读。 / Không có bản ghi có thể chỉnh sửa.",true);return;}
+ if(prepared.length>15){attendanceMessage("单次最多保存15名员工，请分批登记。 / Mỗi lần chỉ lưu tối đa 15 nhân viên, vui lòng chia thành nhiều đợt.",true);return;}
  const button=document.getElementById("saveAttendanceBtn");button.disabled=true;
  attendanceMessage("正在保存考勤…… / Đang lưu...");
  try{
-  if(prepared.length>15)throw new Error("ATTENDANCE_BATCH_LIMIT");
   const existing=await Promise.all(prepared.map(async entry=>{
    const ref=doc(db,"attendanceRecords",date+"_"+entry.employeeUid);
    return {entry,ref,snapshot:await getDoc(ref)};
