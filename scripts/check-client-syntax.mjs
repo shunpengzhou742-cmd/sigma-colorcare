@@ -57,8 +57,8 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
 if (!html.includes("const batch=writeBatch(db);") || !html.includes("await batch.commit();")) {
   throw new Error("Daily attendance records must be saved in one atomic Firestore batch.");
 }
-if (!html.includes("if(prepared.length>15)throw new Error(\"ATTENDANCE_BATCH_LIMIT\");")) {
-  throw new Error("Attendance batch size must stay within Firestore security-rule access limits.");
+if (!html.includes("if(prepared.length>15){attendanceMessage(") || !html.includes("Mỗi lần chỉ lưu tối đa 15 nhân viên")) {
+  throw new Error("Attendance batch size must stay within Firestore security-rule access limits and explain the limit.");
 }
 
 // Employee attendance comparison headers and range status must follow the selected UI language.
