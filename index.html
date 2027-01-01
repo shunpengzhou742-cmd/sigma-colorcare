@@ -2525,7 +2525,7 @@ async function loadEmployeeAttendanceComparison(){
   if(!rows.length){message.textContent="本月没有产量或考勤记录。 / Không có sản lượng hoặc chấm công.";return;}
   const wrap=document.createElement("div");wrap.style.overflowX="auto";
   const table=document.createElement("table");
-  const labels=["员工","修色","清洗","修织","工单天数","出勤","请假","缺勤","休息"];
+  const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]:["员工","修色","清洗","修织","工单天数","出勤","请假","缺勤","休息"];
   const thead=document.createElement("thead"),head=document.createElement("tr");
   labels.forEach(label=>{const th=document.createElement("th");th.textContent=label;head.append(th);});
   thead.append(head);table.append(thead);
@@ -2537,7 +2537,7 @@ async function loadEmployeeAttendanceComparison(){
    tbody.append(trEl);
   });
   table.append(tbody);wrap.append(table);results.append(wrap);
-  message.textContent="统计范围："+start+" 至 "+end+"。产量为已提交工单数量；考勤只统计已保存记录，未登记日期不自动算缺勤。"+(failed.length?" 部分数据读取失败："+failed.join("、"):"");
+  message.textContent=lang==="vi"?"Phạm vi thống kê: "+start+" đến "+end+". Sản lượng tính theo số lượng phiếu đã gửi; chấm công chỉ tính bản ghi đã lưu, ngày chưa đăng ký không tự động tính là vắng."+(failed.length?" Một phần dữ liệu tải thất bại: "+failed.join(", "):""):"统计范围："+start+" 至 "+end+"。产量为已提交工单数量；考勤只统计已保存记录，未登记日期不自动算缺勤。"+(failed.length?" 部分数据读取失败："+failed.join("、"):"");
  }catch(error){
   console.error("Employee attendance comparison error",error);
   message.textContent="读取失败 / Lỗi tải: "+(error.code||error.message||"unknown");
