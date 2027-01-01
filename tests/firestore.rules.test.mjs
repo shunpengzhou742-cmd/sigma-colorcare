@@ -840,6 +840,39 @@ describe("SIGMA wage settings and daily accounting Firestore rules", () => {
     await assertFails(setDoc(ref, { rates: [] }));
   });
 
+  it("allows admins to create and read a validated daily attendance record", async () => {
+    await testEnv.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), "employees/employee-1"), employeeData("employee-1", "employee@example.com"));
+    });
+    const db = adminDb();
+    const ref = doc(db, "attendanceRecords/2026-12-25_employee-1");
+    await assertSucceeds(setDoc(ref, {
+      employeeUid: "employee-1", departmentId: 1, workDate: "2026-12-25",
+      status: "present", note: "", createdBy: "admin-1", createdAt: serverTimestamp(),
+      updatedBy: "admin-1", updatedAt: serverTimestamp()
+    }));
+    await assertSucceeds(getDoc(ref));
+  });
+
+  it("rejects invalid attendance status, forged identity, extra fields, and employee access", async () => {
+    await testEnv.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), "employees/employee-1"), employeeData("employee-1", "employee@example.com"));
+    });
+    const payload = {
+      employeeUid: "employee-1", departmentId: 1, workDate: "2026-12-25",
+      status: "present", note: "", createdBy: "admin-1", createdAt: serverTimestamp(),
+      updatedBy: "admin-1", updatedAt: serverTimestamp()
+    };
+    const admin = adminDb();
+    await assertFails(setDoc(doc(admin, "attendanceRecords/2026-12-25_employee-1"), { ...payload, status: "paid" }));
+    await assertFails(setDoc(doc(admin, "attendanceRecords/2026-12-25_employee-1"), { ...payload, forged: true }));
+    await assertFails(setDoc(doc(admin, "attendanceRecords/2026-12-25_employee-2"), payload));
+    const employee = googleDb();
+    await assertFails(getDoc(doc(employee, "attendanceRecords/2026-12-25_employee-1")));
+    await assertFails(getDocs(collection(employee, "attendanceRecords")));
+    await assertFails(setDoc(doc(employee, "attendanceRecords/2026-12-25_employee-1"), payload));
+  });
+
   it("allows an active admin to create and read a validated daily accounting record", async () => {
     const db = adminDb();
     const ref = doc(db, "dailyRecords/2026-11-19_dept_1");

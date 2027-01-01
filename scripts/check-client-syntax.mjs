@@ -36,6 +36,62 @@ if (!html.includes('#appView .module-page input[type="checkbox"]')) {
   throw new Error("Checkbox controls must keep their dedicated compact sizing rule.");
 }
 
+// Attendance is a separate admin-only ledger and must never be treated as payroll.
+for (const required of [
+  'id="attendanceDate"', 'id="attendanceList"', 'id="saveAttendanceBtn"',
+  'attendanceRecords', 'value:"present"', 'value:"leave"', 'value:"absent"', 'value:"holiday"',
+  'createdBy:auth.currentUser.uid', 'updatedBy:auth.currentUser.uid'
+]) {
+  if (!html.includes(required)) throw new Error("Missing attendance workflow safeguard: " + required);
+}
+if (!html.includes('if(currentRole!=="admin")return;') || !html.includes('if(currentRole!=="admin"||!auth.currentUser)return;')) {
+  throw new Error("Attendance read and write handlers must be admin-only.");
+}
+if (!html.includes('where("workDate","==",date)')) {
+  throw new Error("Attendance records must be loaded for one selected date.");
+}
+if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
+  throw new Error("Attendance status must be selected from the allowed status list.");
+}
+
+if (!html.includes("const batch=writeBatch(db);") || !html.includes("await batch.commit();")) {
+  throw new Error("Daily attendance records must be saved in one atomic Firestore batch.");
+}
+if (!html.includes("if(prepared.length>15){attendanceMessage(") || !html.includes("Mỗi lần chỉ lưu tối đa 15 nhân viên")) {
+  throw new Error("Attendance batch size must stay within Firestore security-rule access limits and explain the limit.");
+}
+
+if (!html.includes("function isValidAttendanceDate(value)") || !html.includes("function isValidAttendanceMonth(value)") || !html.includes("!isValidAttendanceDate(date)") || !html.includes("!isValidAttendanceMonth(month)")) {
+  throw new Error("Attendance dates and monthly reports must reject impossible calendar values.");
+}
+
+// Employee attendance comparison headers and range status must follow the selected UI language.
+if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
+  throw new Error("Employee attendance comparison must provide Vietnamese column headers.");
+}
+if (!html.includes('"Phạm vi thống kê: "+start+" đến "+end')) {
+  throw new Error("Employee attendance comparison must provide Vietnamese range guidance.");
+}
+
+// Employee production summary must page through the selected month instead of silently truncating results.
+const productionSummaryStart = html.indexOf("async function loadEmployeeProductionSummary()");
+const productionSummaryEnd = html.indexOf("function applyEffectiveWage()", productionSummaryStart);
+if (productionSummaryStart < 0 || productionSummaryEnd < 0) {
+  throw new Error("Could not locate the employee production summary query.");
+}
+const productionSummaryQuery = html.slice(productionSummaryStart, productionSummaryEnd);
+for (const required of ['where("workDate",">=",range.start)', 'where("workDate","<=",range.end)', 'orderBy("workDate")', 'startAfter(page.docs[page.docs.length-1])', 'limit(500)']) {
+  if (!productionSummaryQuery.includes(required)) {
+    throw new Error("Employee production summary must use cursor pagination: " + required);
+  }
+}
+if (productionSummaryQuery.includes("limit(1000)")) {
+  throw new Error("Employee production summary must not silently stop at 1,000 records.");
+}
+if (!productionSummaryQuery.includes("Promise.allSettled")) {
+  throw new Error("Employee production departments must load independently.");
+}
+
 // Cross-platform viewport and install-layout safeguards.
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 if (!html.includes('name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"')) {

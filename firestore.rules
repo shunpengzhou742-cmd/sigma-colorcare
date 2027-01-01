@@ -17,6 +17,33 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.roleType == 1;
     }
 
+    function validAttendanceRecord(data, recordId) {
+      return data.keys().hasAll([
+        'employeeUid', 'departmentId', 'workDate', 'status', 'note',
+        'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'employeeUid', 'departmentId', 'workDate', 'status', 'note',
+        'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+      ])
+      && data.employeeUid is string
+      && recordId == data.workDate + '_' + data.employeeUid
+      && exists(/databases/$(database)/documents/employees/$(data.employeeUid))
+      && get(/databases/$(database)/documents/employees/$(data.employeeUid)).data.status == 'active'
+      && data.departmentId is int
+      && data.departmentId in [1, 2, 3]
+      && get(/databases/$(database)/documents/employees/$(data.employeeUid)).data.departmentIds.hasAny([data.departmentId])
+      && data.workDate is string
+      && data.workDate.size() == 10
+      && data.status in ['present', 'leave', 'absent', 'holiday']
+      && data.note is string
+      && data.note.size() <= 300
+      && data.createdBy is string
+      && data.createdAt is timestamp
+      && data.updatedBy == request.auth.uid
+      && data.updatedAt == request.time;
+    }
+
     function isGoogleUser() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'google.com'
@@ -381,6 +408,21 @@ service cloud.firestore {
         && data.revenue == data.outputQuantity * data.unitPrice
         && data.laborCost == data.headcount * data.dailyWagePerPerson
         && data.netProfit == data.revenue - data.laborCost - data.materialCost - data.otherCost;
+    }
+
+    match /attendanceRecords/{recordId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && validAttendanceRecord(request.resource.data, recordId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && validAttendanceRecord(request.resource.data, recordId)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.employeeUid == resource.data.employeeUid
+        && request.resource.data.workDate == resource.data.workDate;
+      allow delete: if false;
     }
 
     match /dailyRecords/{recordId} {
