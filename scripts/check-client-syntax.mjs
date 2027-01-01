@@ -58,7 +58,7 @@ if (!html.includes("attendanceStatuses.some(item=>item.value===status)")) {
 if (!html.includes('const labels=lang==="vi"?["Nhân viên","Sửa màu","Giặt","Sửa dệt","Ngày có phiếu","Có mặt","Nghỉ phép","Vắng mặt","Ngày nghỉ"]')) {
   throw new Error("Employee attendance comparison must provide Vietnamese column headers.");
 }
-if (!html.includes('"Phạm vi thống kê: "'+start+" đến "+end)) {
+if (!html.includes('"Phạm vi thống kê: "+start+" đến "+end')) {
   throw new Error("Employee attendance comparison must provide Vietnamese range guidance.");
 }
 
